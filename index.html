@@ -1,0 +1,784 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nyomórugó-méretező 3D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+:root{
+  --paper:#E6ECEF; --panel:#F5F7F8; --ink:#16253A; --muted:#56677A; --line:#C3CED6;
+  --accent:#1E5DA6; --accent-soft:rgba(30,93,166,.12);
+  --ok:#2C7A4B; --warn:#A8700F; --bad:#BC3326;
+  --scene:#DCE3E8; --grid:#B5C1CA; --steel:#8C9AA8; --plate:#9AA8B5;
+  --ring0:#56677A; --ring1:#1E5DA6; --ring2:#A8700F; --ringc:#BC3326;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --paper:#111921; --panel:#17212B; --ink:#E1E8EE; --muted:#93A4B4; --line:#2A3846;
+    --accent:#72A9EA; --accent-soft:rgba(114,169,234,.14);
+    --ok:#5BBE83; --warn:#E3A94B; --bad:#F06C5C;
+    --scene:#0E151C; --grid:#283643; --steel:#A6B4C1; --plate:#4E5E6D;
+    --ring0:#93A4B4; --ring1:#72A9EA; --ring2:#E3A94B; --ringc:#F06C5C;
+    color-scheme: dark;
+  }
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--paper);color:var(--ink);
+  font:15px/1.45 "Barlow","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+h1,h2,h3{font-family:"Barlow Condensed","Barlow",sans-serif;font-weight:600;letter-spacing:.01em;margin:0}
+.app{display:grid;grid-template-columns:330px minmax(0,1fr) 370px;min-height:100vh}
+aside{background:var(--panel);overflow:auto;height:100vh;position:sticky;top:0}
+.params{border-right:1px solid var(--line);padding:18px 18px 28px}
+.results{border-left:1px solid var(--line);padding:18px 18px 28px}
+.brand h1{font-size:30px;line-height:1.05;font-weight:700}
+.brand p{margin:6px 0 14px;color:var(--muted);font-size:13.5px}
+fieldset{border:0;border-top:1px solid var(--line);margin:0;padding:12px 0 6px}
+legend{font-family:"Barlow Condensed",sans-serif;font-weight:600;font-size:18px;padding:0 0 4px}
+.field{margin:0 0 10px}
+.field label{display:flex;justify-content:space-between;gap:8px;font-size:13.5px;color:var(--ink)}
+.field label .u{color:var(--muted)}
+.row{display:flex;gap:8px;align-items:center;margin-top:3px}
+.row input[type=range]{flex:1;accent-color:var(--accent);min-width:0}
+input[type=number],select{font:inherit;color:var(--ink);background:var(--paper);border:1px solid var(--line);
+  border-radius:4px;padding:4px 6px;width:86px}
+select{width:100%}
+input[type=number]:disabled{opacity:.55}
+.check{display:flex;gap:8px;align-items:center;font-size:13.5px;margin:4px 0 10px}
+.hint{font-size:12.5px;color:var(--muted);margin:-4px 0 10px}
+button{font:inherit;font-size:14px;color:var(--ink);background:transparent;border:1px solid var(--line);
+  border-radius:4px;padding:5px 10px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--panel)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.btns{display:flex;flex-wrap:wrap;gap:6px}
+
+main{display:flex;flex-direction:column;min-width:0}
+#stage{position:relative;flex:1 1 auto;min-height:440px;background:var(--scene);outline:none}
+#stage canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+.readout{position:absolute;left:14px;top:12px;background:color-mix(in srgb,var(--panel) 88%,transparent);
+  border:1px solid var(--line);border-radius:6px;padding:8px 12px;font-size:13.5px;min-width:210px;pointer-events:none}
+.readout .big{font-family:"Barlow Condensed",sans-serif;font-size:30px;font-weight:600;line-height:1}
+.readout .big small{font-size:16px;color:var(--muted);font-weight:500}
+.readout dl{display:grid;grid-template-columns:auto auto;gap:1px 14px;margin:6px 0 0}
+.readout dt{color:var(--muted)} .readout dd{margin:0;text-align:right}
+.util{height:5px;border-radius:3px;background:var(--line);margin-top:7px;overflow:hidden}
+.util>i{display:block;height:100%;width:0;background:var(--ok)}
+.legend{position:absolute;left:14px;bottom:12px;display:flex;gap:12px;flex-wrap:wrap;font-size:12.5px;
+  background:color-mix(in srgb,var(--panel) 85%,transparent);padding:5px 9px;border-radius:5px;pointer-events:none}
+.legend span::before{content:"";display:inline-block;width:14px;height:3px;margin-right:5px;vertical-align:middle;background:var(--c)}
+.toolbar{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;padding:10px 14px;border-top:1px solid var(--line);
+  border-bottom:1px solid var(--line);background:var(--panel)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:5px;overflow:hidden}
+.seg button{border:0;border-radius:0;padding:5px 11px}
+.seg button[aria-pressed=true]{background:var(--accent);color:var(--panel)}
+.tool{display:flex;align-items:center;gap:7px;font-size:13.5px}
+.tool input[type=range]{width:130px;accent-color:var(--accent)}
+.tool output{min-width:62px;color:var(--muted)}
+.charts{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:14px}
+figure{margin:0;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:10px 10px 6px}
+figure canvas{width:100%;height:240px;display:block}
+figcaption{font-size:13px;color:var(--muted);margin-top:4px}
+figure h3{font-size:17px;margin:0 0 4px}
+
+.results h2{font-size:22px;margin-bottom:8px}
+.banner{border-left:4px solid var(--bad);background:color-mix(in srgb,var(--bad) 10%,transparent);padding:8px 10px;margin:0 0 12px;font-size:14px;border-radius:0 4px 4px 0}
+.checks{list-style:none;margin:0 0 16px;padding:0}
+.checks li{display:grid;grid-template-columns:22px 1fr;gap:2px 6px;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}
+.checks .ic{font-weight:700;text-align:center;border-radius:50%;width:20px;height:20px;line-height:20px;font-size:12px;color:var(--panel)}
+.checks .ok .ic{background:var(--ok)} .checks .warn .ic{background:var(--warn)} .checks .bad .ic{background:var(--bad)} .checks .na .ic{background:var(--muted)}
+.checks small{grid-column:2;color:var(--muted);font-size:12.5px}
+table{width:100%;border-collapse:collapse;font-size:14px;margin:0 0 14px}
+caption{text-align:left;font-family:"Barlow Condensed",sans-serif;font-weight:600;font-size:17px;padding:4px 0}
+td{padding:3px 0;border-bottom:1px solid var(--line);vertical-align:baseline}
+td.v{text-align:right;white-space:nowrap;padding-left:8px}
+td.v span{color:var(--muted);margin-left:4px}
+.note{font-size:12.5px;color:var(--muted)}
+.note p{margin:0 0 8px}
+
+@media (max-width:1180px){
+  .app{grid-template-columns:310px minmax(0,1fr)}
+  .results{grid-column:1/-1;height:auto;position:static;border-left:0;border-top:1px solid var(--line);
+    display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:0 24px}
+}
+@media (max-width:760px){
+  .app{grid-template-columns:1fr}
+  aside.params{height:auto;position:static;border-right:0}
+  #stage{min-height:380px}
+  .charts{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion: reduce){ .util>i{transition:none} }
+</style>
+</head>
+<body>
+<div class="app">
+
+<aside class="params" aria-label="Bemenő paraméterek">
+  <div class="brand">
+    <h1>Nyomórugó-méretező</h1>
+    <p>Hengeres csavarrugó kör keresztmetszetű huzalból, EN 13906-1 és Shigley szerinti összefüggésekkel. Mértékegységek: mm, N, MPa.</p>
+  </div>
+
+  <fieldset>
+    <legend>Anyag</legend>
+    <div class="field"><label for="mat">Huzalanyag</label><select id="mat"></select></div>
+    <div id="matFields"></div>
+    <label class="check"><input type="checkbox" id="sutAuto" checked> Rm a huzalátmérőből (Rm = A / d<sup>m</sup>)</label>
+    <label class="check"><input type="checkbox" id="peened"> Sörétezett (shot peened) felület</label>
+  </fieldset>
+
+  <fieldset>
+    <legend>Geometria</legend>
+    <div id="geoFields"></div>
+    <div class="field"><label for="ends">Végkiképzés</label><select id="ends"></select></div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Beépítés és üzem</legend>
+    <div id="loadFields"></div>
+    <div class="field"><label for="nu">Végek megtámasztása (kihajláshoz)</label><select id="nu">
+      <option value="0.5">Mindkét vég befogott, párhuzamos lapok (ν = 0,5)</option>
+      <option value="0.7">Egyik befogott, másik csuklós (ν = 0,7)</option>
+      <option value="1">Mindkét vég csuklós (ν = 1)</option>
+      <option value="2">Egyik befogott, másik szabad (ν = 2)</option>
+    </select></div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Számítási beállítások</legend>
+    <div class="field"><label for="corr">Feszültségkorrekció</label><select id="corr">
+      <option value="berg">Bergsträsser (EN 13906-1, Shigley K<sub>B</sub>)</option>
+      <option value="wahl">Wahl</option>
+    </select></div>
+    <div id="setFields"></div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Menetszám célállandóból</legend>
+    <div id="auxFields"></div>
+    <p class="hint">A rugózó menetek számát úgy állítja be, hogy a rugóállandó a célértéket adja.</p>
+    <div class="btns"><button type="button" id="solveN">Menetszám beállítása</button></div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Fájl</legend>
+    <div class="btns">
+      <button type="button" id="saveJson">Paraméterek mentése</button>
+      <button type="button" id="loadJson">Paraméterek betöltése</button>
+      <button type="button" id="saveCsv" class="primary">Eredmények CSV-ben</button>
+      <input type="file" id="fileIn" accept="application/json,.json" hidden>
+    </div>
+  </fieldset>
+</aside>
+
+<main>
+  <div id="stage" tabindex="0" aria-label="3D rugómodell. Húzással vagy a nyílbillentyűkkel forgatható, görgővel nagyítható.">
+    <div class="readout" aria-live="off">
+      <div class="big" id="roF">0 <small>N</small></div>
+      <dl>
+        <dt>Hossz L</dt><dd id="roL">–</dd>
+        <dt>Összenyomás s</dt><dd id="roS">–</dd>
+        <dt>Csúsztatófesz. τ<sub>k</sub></dt><dd id="roT">–</dd>
+        <dt>Kihasználtság</dt><dd id="roU">–</dd>
+        <dt id="roXk">Mód</dt><dd id="roX">–</dd>
+      </dl>
+      <div class="util"><i id="roBar"></i></div>
+    </div>
+    <div class="legend">
+      <span style="--c:var(--ring0)">L₀ szabad</span>
+      <span style="--c:var(--ring1)">L₁ beépítési</span>
+      <span style="--c:var(--ring2)">L₂ üzemi min.</span>
+      <span style="--c:var(--ringc)">L<sub>c</sub> zárt</span>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <div class="seg" role="group" aria-label="Animáció módja">
+      <button type="button" data-mode="cycle" aria-pressed="true">Üzemi löket</button>
+      <button type="button" data-mode="free" aria-pressed="false">Szabad lengés</button>
+      <button type="button" data-mode="manual" aria-pressed="false">Kézi</button>
+    </div>
+    <button type="button" id="play">Szünet</button>
+    <label class="tool" id="tSpeed">Tempó <input type="range" id="visHz" min="0.1" max="2" step="0.05" value="0.6"><output id="visHzO"></output></label>
+    <label class="tool" id="tSlow" hidden>Lassítás <select id="slow" style="width:auto">
+      <option value="10">10×</option><option value="50">50×</option><option value="200" selected>200×</option><option value="1000">1000×</option></select></label>
+    <label class="tool" id="tZeta" hidden>Csillapítás ζ <input type="range" id="zeta" min="0" max="0.3" step="0.005" value="0.03"><output id="zetaO"></output></label>
+    <button type="button" id="restart" hidden>Indítás L₂-ről</button>
+    <label class="tool" id="tManual" hidden>Hossz <input type="range" id="manL" min="0" max="1" step="0.01" value="0.5"><output id="manLO"></output></label>
+    <button type="button" id="resetView">Nézet alaphelyzetbe</button>
+  </div>
+
+  <div class="charts">
+    <figure>
+      <h3>Rugókarakterisztika</h3>
+      <canvas id="cvFs" aria-label="Erő–összenyomás diagram"></canvas>
+      <figcaption>Erő az összenyomás függvényében. A sáv a löket (s₁–s₂), a pont a pillanatnyi állapot.</figcaption>
+    </figure>
+    <figure>
+      <h3>Goodman-diagram</h3>
+      <canvas id="cvGd" aria-label="Goodman kifáradási diagram"></canvas>
+      <figcaption>Zimmerli-féle tartósszilárdság, módosított Goodman-egyenes. A pont az üzemi feszültségállapot.</figcaption>
+    </figure>
+  </div>
+</main>
+
+<aside class="results" aria-label="Eredmények">
+  <div>
+    <h2>Ellenőrzések</h2>
+    <div id="banner"></div>
+    <ul class="checks" id="checks"></ul>
+  </div>
+  <div id="tables"></div>
+  <div class="note">
+    <h2 style="font-size:18px;margin:4px 0 6px">Feltételezések</h2>
+    <p>Rugóállandó: R = G·d⁴ / (8·D³·n). Csúsztatófeszültség: τ = 8·F·D / (π·d³), korrigált τ<sub>k</sub> = k·τ. Minden szilárdsági ellenőrzés a korrigált feszültséggel számol (konzervatív).</p>
+    <p>Megengedett statikus feszültség a szakítószilárdság anyagfüggő hányada (Shigley, beállítás nélkül: rugóacél 45 %, edzett-megeresztett és ötvözött 50 %, rozsdamentes és színesfém 35 %). Az Rm = A/d<sup>m</sup> közelítés a Shigley-táblázat állandóival számol.</p>
+    <p>Kifáradás: Zimmerli-adatok (S<sub>sa</sub> = 241 / 398 MPa, S<sub>sm</sub> = 379 / 534 MPa sörétezés nélkül / sörétezve), S<sub>su</sub> = 0,67·Rm, módosított Goodman. Érvényes d &lt; 10 mm-re, végtelen élettartamra.</p>
+    <p>Saját frekvencia (lökéshullám, surge): f<sub>e</sub> = d / (2π·n·D²) · √(G / 2ρ), mindkét vég befogva. Ajánlás: f<sub>e</sub> ≥ 15 × üzemi frekvencia.</p>
+    <p>Kihajlás az EN 13906-1 szerinti s<sub>K</sub> képlettel. Legkisebb menethézag-összeg: S<sub>a</sub> = (0,0015·D²/d + 0,1·d)·n, dinamikus terhelésnél 1,5-szeres.</p>
+    <p>Ez mérnöki előtervező eszköz, a gyártási tűréseket (EN 15800) és a relaxációt nem vizsgálja. Végleges terv előtt ellenőrizd a szabvány vagy a gyártó adataival.</p>
+  </div>
+</aside>
+</div>
+
+<script>
+(function(){
+"use strict";
+
+/* ---------- Adatok ---------- */
+const MATERIALS = {
+  musicwire:{name:"Patentírozott rugóacél huzal (≈EN 10270-1 DH, A228)",A:2211,m:0.145,G:81700,E:203400,rho:7850,pct:45},
+  harddrawn:{name:"Hidegen húzott rugóhuzal (≈EN 10270-1 SM, A227)",A:1783,m:0.190,G:80000,E:197200,rho:7850,pct:45},
+  oiltemp:{name:"Olajedzett huzal (≈EN 10270-2, A229)",A:1855,m:0.187,G:77200,E:196500,rho:7850,pct:50},
+  crv:{name:"Króm-vanádium (51CrV4, A231)",A:2005,m:0.168,G:77200,E:203400,rho:7850,pct:50},
+  crsi:{name:"Króm-szilícium (55SiCr6, A401)",A:1974,m:0.108,G:77200,E:203400,rho:7850,pct:50},
+  ss302:{name:"Rozsdamentes 1.4310 (AISI 302)",A:1867,m:0.146,G:69000,E:193000,rho:7900,pct:35},
+  phbronze:{name:"Foszforbronz (B159)",A:1000,m:0,G:41400,E:103400,rho:8860,pct:35}
+};
+const ENDS = {
+  sg:{name:"Zárt, köszörült vég",dead:1,ground:true,extra:2,lc:(d,Nt)=>d*Nt,pitch:(L,d,n)=>(L-2*d)/n},
+  s:{name:"Zárt, nem köszörült vég",dead:1,ground:false,extra:2,lc:(d,Nt)=>d*(Nt+1),pitch:(L,d,n)=>(L-3*d)/n},
+  pg:{name:"Nyitott, köszörült vég",dead:0,ground:true,extra:1,lc:(d,Nt)=>d*Nt,pitch:(L,d,n)=>L/(n+1)},
+  p:{name:"Nyitott, nem köszörült vég",dead:0,ground:false,extra:0,lc:(d,Nt)=>d*(Nt+1),pitch:(L,d,n)=>(L-d)/n}
+};
+
+const state = {mat:"musicwire",G:81700,E:203400,rho:7850,pct:45,sutAuto:true,Sut:1935,peened:false,
+  d:2.5,D:20,n:8,ends:"sg",L0:55,L1:50,L2:38,fop:15,mass:0.2,nu:0.5,corr:"berg",nfReq:1.5,nsReq:1.2,kTarget:6};
+
+const FIELDS = {
+  matFields:[
+    {id:"G",label:"Csúsztató rugalmassági modulus G",unit:"MPa",step:100,noRange:true},
+    {id:"E",label:"Rugalmassági modulus E",unit:"MPa",step:100,noRange:true},
+    {id:"rho",label:"Sűrűség ρ",unit:"kg/m³",step:10,noRange:true},
+    {id:"pct",label:"Megengedett τ az Rm %-ában",unit:"%",step:1,noRange:true},
+    {id:"Sut",label:"Szakítószilárdság Rm",unit:"MPa",step:10,noRange:true}
+  ],
+  geoFields:[
+    {id:"d",label:"Huzalátmérő d",unit:"mm",min:0.2,max:16,step:0.05},
+    {id:"D",label:"Közepes tekercsátmérő D",unit:"mm",min:2,max:160,step:0.1},
+    {id:"n",label:"Rugózó menetek száma n",unit:"",min:1,max:40,step:0.25},
+    {id:"L0",label:"Szabad hossz L₀",unit:"mm",min:4,max:600,step:0.5}
+  ],
+  loadFields:[
+    {id:"L1",label:"Beépítési hossz L₁ (előfeszítés)",unit:"mm",min:1,max:600,step:0.1},
+    {id:"L2",label:"Legkisebb üzemi hossz L₂",unit:"mm",min:1,max:600,step:0.1},
+    {id:"fop",label:"Üzemi frekvencia (0 = statikus)",unit:"Hz",min:0,max:500,step:0.5},
+    {id:"mass",label:"Mozgatott tömeg",unit:"kg",min:0,max:50,step:0.01}
+  ],
+  setFields:[
+    {id:"nfReq",label:"Előírt kifáradási biztonság",unit:"",min:1,max:3,step:0.05},
+    {id:"nsReq",label:"Előírt biztonság zárt hosszon",unit:"",min:1,max:2,step:0.05}
+  ],
+  auxFields:[
+    {id:"kTarget",label:"Cél rugóállandó",unit:"N/mm",step:0.01,noRange:true}
+  ]
+};
+
+/* ---------- Segédfüggvények ---------- */
+const $ = id => document.getElementById(id);
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const clamp = (v,a,b)=>Math.min(b,Math.max(a,v));
+function fmt(v,dec){
+  if(v===null||v===undefined||Number.isNaN(v)) return "–";
+  if(v===Infinity) return "∞";
+  return v.toLocaleString("hu-HU",{minimumFractionDigits:dec,maximumFractionDigits:dec});
+}
+
+/* ---------- Bemenetek felépítése ---------- */
+const inputs = {};
+function makeField(spec, host){
+  const wrap=document.createElement("div"); wrap.className="field";
+  const lab=document.createElement("label"); lab.htmlFor="in_"+spec.id;
+  lab.innerHTML=`<span>${spec.label}</span><span class="u">${spec.unit}</span>`;
+  const row=document.createElement("div"); row.className="row";
+  const num=document.createElement("input"); num.type="number"; num.id="in_"+spec.id; num.step=spec.step;
+  if(spec.min!==undefined) num.min=spec.min;
+  let rng=null;
+  if(!spec.noRange){
+    rng=document.createElement("input"); rng.type="range"; rng.min=spec.min; rng.max=spec.max; rng.step=spec.step;
+    rng.setAttribute("aria-label",spec.label); row.appendChild(rng);
+    rng.addEventListener("input",()=>{num.value=rng.value; set(spec.id,parseFloat(rng.value));});
+  } else { num.style.width="110px"; }
+  row.appendChild(num);
+  num.addEventListener("input",()=>{const v=parseFloat(num.value); if(Number.isFinite(v)){ if(rng) rng.value=v; set(spec.id,v);} });
+  wrap.append(lab,row); host.appendChild(wrap);
+  inputs[spec.id]={num,rng,spec};
+}
+Object.entries(FIELDS).forEach(([host,list])=>list.forEach(s=>makeField(s,$(host))));
+
+const matSel=$("mat");
+Object.entries(MATERIALS).forEach(([k,m])=>{const o=document.createElement("option");o.value=k;o.textContent=m.name;matSel.appendChild(o);});
+const endSel=$("ends");
+Object.entries(ENDS).forEach(([k,e])=>{const o=document.createElement("option");o.value=k;o.textContent=e.name;endSel.appendChild(o);});
+
+function syncInputs(){
+  Object.values(inputs).forEach(({num,rng,spec})=>{
+    const v=state[spec.id];
+    num.value = (Math.round(v*1e4)/1e4);
+    if(rng) rng.value=v;
+  });
+  matSel.value=state.mat; endSel.value=state.ends; $("nu").value=String(state.nu); $("corr").value=state.corr;
+  $("sutAuto").checked=state.sutAuto; $("peened").checked=state.peened;
+  inputs.Sut.num.disabled=state.sutAuto;
+  ["L1","L2"].forEach(id=>{ inputs[id].rng.max=state.L0; });
+}
+function set(id,v){ state[id]=v; if(id==="L0"){ inputs.L1.rng.max=v; inputs.L2.rng.max=v; } recompute(); }
+function applyMaterial(key){
+  const m=MATERIALS[key]; state.mat=key; state.G=m.G; state.E=m.E; state.rho=m.rho; state.pct=m.pct;
+}
+matSel.addEventListener("change",()=>{applyMaterial(matSel.value); syncInputs(); recompute();});
+endSel.addEventListener("change",()=>{state.ends=endSel.value; recompute();});
+$("nu").addEventListener("change",e=>{state.nu=parseFloat(e.target.value); recompute();});
+$("corr").addEventListener("change",e=>{state.corr=e.target.value; recompute();});
+$("sutAuto").addEventListener("change",e=>{state.sutAuto=e.target.checked; inputs.Sut.num.disabled=state.sutAuto; recompute();});
+$("peened").addEventListener("change",e=>{state.peened=e.target.checked; recompute();});
+$("solveN").addEventListener("click",()=>{
+  if(!(state.kTarget>0)) return;
+  const n=state.G*Math.pow(state.d,4)/(8*Math.pow(state.D,3)*state.kTarget);
+  state.n=Math.round(n*100)/100; syncInputs(); recompute();
+});
+
+/* ---------- Számítás ---------- */
+function compute(s){
+  const r={}; const M=MATERIALS[s.mat]; const et=ENDS[s.ends];
+  const {d,D,n,L0,L1,L2,G,E,rho}=s;
+  r.C=D/d; r.Di=D-d; r.Do=D+d;
+  r.Nt=n+et.extra; r.Lc=et.lc(d,r.Nt);
+  r.p=et.pitch(L0,d,n);
+  r.helix=Math.atan(r.p/(Math.PI*D))*180/Math.PI;
+  r.k=G*Math.pow(d,4)/(8*Math.pow(D,3)*n);
+  r.s1=L0-L1; r.s2=L0-L2; r.sc=L0-r.Lc; r.h=L1-L2;
+  r.F1=r.k*r.s1; r.F2=r.k*r.s2; r.Fc=r.k*r.sc;
+  const C=r.C;
+  r.K = s.corr==="wahl" ? (4*C-1)/(4*C-4)+0.615/C : (4*C+2)/(4*C-3);
+  r.tauOf = F => r.K*8*F*D/(Math.PI*Math.pow(d,3));
+  r.tau1=r.tauOf(r.F1); r.tau2=r.tauOf(r.F2); r.tauc=r.tauOf(r.Fc);
+  r.Sut = s.sutAuto ? M.A/Math.pow(d,M.m) : s.Sut;
+  r.Ssy = s.pct/100*r.Sut;
+  r.ns = r.Ssy/r.tauc; r.n2=r.Ssy/r.tau2;
+  r.xi = r.F2>0 ? (r.Fc-r.F2)/r.F2 : Infinity;
+  r.Fa=(r.F2-r.F1)/2; r.Fm=(r.F2+r.F1)/2;
+  r.tauA=r.tauOf(r.Fa); r.tauM=r.tauOf(r.Fm);
+  r.Ssu=0.67*r.Sut;
+  const Ssa=s.peened?398:241, Ssm=s.peened?534:379;
+  r.Ssa=Ssa; r.Ssm=Ssm;
+  r.Sse = Ssm<r.Ssu ? Ssa/(1-Ssm/r.Ssu) : NaN;
+  r.nf = 1/(r.tauA/r.Sse + r.tauM/r.Ssu);
+  // dinamika
+  const dm=d/1000, Dm=D/1000;
+  r.fe = dm/(2*Math.PI*n*Dm*Dm)*Math.sqrt(G*1e6/(2*rho));
+  r.ratio = s.fop>0 ? r.fe/s.fop : Infinity;
+  r.wireLen = Math.PI*D*r.Nt;
+  r.mWire = rho*Math.PI*d*d/4*r.wireLen*1e-9;
+  r.mAct = rho*Math.PI*d*d/4*Math.PI*D*n*1e-9;
+  r.meff = s.mass + r.mAct/3;
+  r.fsys = 1/(2*Math.PI)*Math.sqrt(r.k*1000/Math.max(r.meff,1e-6));
+  r.W12 = 0.5*r.k*(r.s2*r.s2-r.s1*r.s1)/1000;
+  // stabilitás
+  const g=G/E; const rad = 1-((1-g)/(0.5+g))*Math.pow(Math.PI*D/(s.nu*L0),2);
+  r.sK = rad<0 ? Infinity : L0*(0.5/(1-g))*(1-Math.sqrt(rad));
+  r.slend=L0/D;
+  r.Sa = (0.0015*D*D/d+0.1*d)*n*(s.fop>0?1.5:1);
+  r.dDe = 0.1*(r.p*r.p-0.8*r.p*d-0.2*d*d)/D;
+  // érvényesség
+  r.errors=[];
+  if(!(L0>L1)) r.errors.push("A beépítési hossz (L₁) legyen kisebb a szabad hossznál (L₀).");
+  if(!(L1>L2)) r.errors.push("A legkisebb üzemi hossz (L₂) legyen kisebb a beépítési hossznál (L₁).");
+  if(!(L2>r.Lc)) r.errors.push(`L₂ = ${fmt(L2,2)} mm nem érheti el a zárt hosszt (L<sub>c</sub> = ${fmt(r.Lc,2)} mm).`);
+  if(!(r.p>d)) r.errors.push("A szabad menetemelkedés nem nagyobb a huzalátmérőnél: növeld L₀-t vagy csökkentsd n-t.");
+  if(!(C>2)) r.errors.push("A rugóindex túl kicsi (D/d ≤ 2), a tekercs nem gyártható.");
+  return r;
+}
+
+function checksFor(r,s){
+  const c=[];
+  const add=(st,title,detail)=>c.push({st,title,detail});
+  add(r.C>=4&&r.C<=12?"ok":(r.C>=3&&r.C<=16?"warn":"bad"),`Rugóindex C = ${fmt(r.C,2)}`,"Ajánlott 4 és 12 között: alatta nehezen tekercselhető, felette hajlamos az összeakadásra és a kihajlásra.");
+  add(s.n>=3&&s.n<=15?"ok":"warn",`Rugózó menetek n = ${fmt(s.n,2)}`,"Ajánlott 3 és 15 között.");
+  add(r.ns>=s.nsReq?"ok":(r.ns>=1?"warn":"bad"),`Biztonság zárt hosszon nₛ = ${fmt(r.ns,2)}`,`Zárt hosszon is maradjon a feszültség τ_meg alatt; előírt ≥ ${fmt(s.nsReq,2)}.`);
+  add(r.n2>=s.nsReq?"ok":(r.n2>=1?"warn":"bad"),`Statikus biztonság F₂-nél = ${fmt(r.n2,2)}`,"Megengedett csúsztatófeszültség / korrigált τ₂.");
+  add(r.xi>=0.15?"ok":"bad",`Tartalék a zárásig ξ = ${fmt(r.xi*100,0)} %`,"(F_c − F₂)/F₂ legalább 15 %, hogy a rugó üzem közben ne záródjon.");
+  const clear = s.L2 - r.Lc;
+  add(clear>=r.Sa?"ok":(clear>0?"warn":"bad"),`Menethézag L₂-nél: ${fmt(clear,2)} mm`,`Legalább S_a = ${fmt(r.Sa,2)} mm javasolt (EN 13906-1).`);
+  if(r.sK===Infinity) add("ok","Kihajlás","Elméletileg kihajlásbiztos a megadott megtámasztással.");
+  else add(r.s2<0.8*r.sK?"ok":(r.s2<r.sK?"warn":"bad"),`Kihajlás: s₂ = ${fmt(r.s2,1)} mm, s_K = ${fmt(r.sK,1)} mm`,r.s2<r.sK?"Az üzemi összenyomás a kritikus érték alatt van.":"Kihajlik: vezesd tüskén vagy hüvelyben, vagy csökkentsd L₀/D-t.");
+  if(s.fop>0){
+    add(r.nf>=s.nfReq?"ok":(r.nf>=1?"warn":"bad"),`Kifáradási biztonság n_f = ${fmt(r.nf,2)}`,`Goodman, végtelen élettartam; előírt ≥ ${fmt(s.nfReq,2)}.`);
+    add(r.ratio>=15?"ok":(r.ratio>=10?"warn":"bad"),`Saját frekvencia ${fmt(r.fe,0)} Hz = ${fmt(r.ratio,1)} × üzemi`,"Legalább 15–20-szoros javasolt, különben a menetek lökéshullám-rezonanciába kerülnek (surge).");
+    if(s.d>10) add("warn","Zimmerli-adatok érvényessége","A kifáradási adatok d < 10 mm-re érvényesek; vastagabb huzalnál használj gyártói Goodman-diagramot.");
+  } else {
+    add("na","Kifáradás és rezonancia","Statikus terhelés (üzemi frekvencia 0): nem vizsgált.");
+  }
+  return c;
+}
+
+const TABLES = [
+  {t:"Geometria",rows:[
+    ["Rugóindex C = D/d",r=>r.C,"",2],["Belső átmérő D_i",r=>r.Di,"mm",2],["Külső átmérő D_e",r=>r.Do,"mm",2],
+    ["Összes menet n_t",r=>r.Nt,"",2],["Szabad menetemelkedés",r=>r.p,"mm",2],["Emelkedési szög",r=>r.helix,"°",2],
+    ["Zárt hossz L_c",r=>r.Lc,"mm",2],["D_e növekedése zárt hosszon",r=>r.dDe,"mm",3],
+    ["Huzalhossz",r=>r.wireLen,"mm",0],["Rugótömeg",r=>r.mWire*1000,"g",2]]},
+  {t:"Rugóállandó és erők",rows:[
+    ["Rugóállandó R",r=>r.k,"N/mm",3],["Előfeszítés s₁",r=>r.s1,"mm",2],["Összenyomás s₂",r=>r.s2,"mm",2],
+    ["Löket h",r=>r.h,"mm",2],["Erő F₁",r=>r.F1,"N",1],["Erő F₂",r=>r.F2,"N",1],["Erő zárt hosszon F_c",r=>r.Fc,"N",1],
+    ["Munka s₁ → s₂",r=>r.W12,"J",3]]},
+  {t:"Feszültségek",rows:[
+    ["Korrekciós tényező k",r=>r.K,"",3],["τ_k1",r=>r.tau1,"MPa",0],["τ_k2",r=>r.tau2,"MPa",0],["τ_kc (zárt hossz)",r=>r.tauc,"MPa",0],
+    ["Szakítószilárdság Rm",r=>r.Sut,"MPa",0],["Megengedett τ_meg",r=>r.Ssy,"MPa",0]]},
+  {t:"Kifáradás",rows:[
+    ["Feszültségamplitúdó τ_a",r=>r.tauA,"MPa",0],["Középfeszültség τ_m",r=>r.tauM,"MPa",0],
+    ["Nyírószilárdság S_su = 0,67·Rm",r=>r.Ssu,"MPa",0],["Tartósszilárdság S_se",r=>r.Sse,"MPa",0],
+    ["Biztonság n_f",r=>r.nf,"",2]]},
+  {t:"Dinamika és stabilitás",rows:[
+    ["Saját frekvencia f_e (surge)",r=>r.fe,"Hz",1],["f_e / üzemi frekvencia",r=>r.ratio,"",1],
+    ["Aktív menetek tömege",r=>r.mAct*1000,"g",2],["Egyenértékű tömeg m + m_r/3",r=>r.meff,"kg",3],
+    ["Rugó–tömeg rendszer f₀",r=>r.fsys,"Hz",2],["Karcsúság L₀/D",r=>r.slend,"",2],
+    ["Kritikus összenyomás s_K",r=>r.sK,"mm",1],["Min. menethézag-összeg S_a",r=>r.Sa,"mm",2]]}
+];
+const sub = t => t.replace(/_([a-zA-Zα-ω0-9]+)/g,"<sub>$1</sub>");
+
+let R=null;
+function renderResults(){
+  $("banner").innerHTML = R.errors.length ? `<div class="banner" role="alert">${R.errors.join("<br>")}</div>` : "";
+  const icons={ok:"✓",warn:"!",bad:"✕",na:"–"};
+  $("checks").innerHTML = checksFor(R,state).map(c=>
+    `<li class="${c.st}"><span class="ic" aria-hidden="true">${icons[c.st]}</span><span>${sub(c.title)}</span><small>${sub(c.detail)}</small></li>`).join("");
+  $("tables").innerHTML = TABLES.map(tb=>`<table><caption>${tb.t}</caption><tbody>${
+    tb.rows.map(([l,f,u,dec])=>`<tr><td>${sub(l)}</td><td class="v">${fmt(f(R),dec)}${u?`<span>${u}</span>`:""}</td></tr>`).join("")
+  }</tbody></table>`).join("");
+}
+
+/* ---------- 3D jelenet ---------- */
+const stage=$("stage");
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+renderer.localClippingEnabled=true;
+stage.prepend(renderer.domElement);
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(35,1,0.1,10000);
+scene.add(new THREE.HemisphereLight(0xffffff,0x445566,0.75));
+const key=new THREE.DirectionalLight(0xffffff,0.85); key.position.set(1,2,1.5); scene.add(key);
+const rim=new THREE.DirectionalLight(0xbfd4ff,0.35); rim.position.set(-2,0.5,-1.5); scene.add(rim);
+
+const clipLo=new THREE.Plane(new THREE.Vector3(0,1,0),0);
+const clipHi=new THREE.Plane(new THREE.Vector3(0,-1,0),50);
+const springMat=new THREE.MeshStandardMaterial({color:0x8c9aa8,metalness:0.65,roughness:0.32,side:THREE.DoubleSide,clippingPlanes:[]});
+const spring=new THREE.Mesh(new THREE.BufferGeometry(),springMat); scene.add(spring);
+const plateMat=new THREE.MeshStandardMaterial({color:0x9aa8b5,metalness:0.3,roughness:0.6,transparent:true,opacity:0.88});
+const basePlate=new THREE.Mesh(new THREE.CylinderGeometry(1,1,1,64),plateMat); scene.add(basePlate);
+const topPlate=new THREE.Mesh(new THREE.CylinderGeometry(1,1,1,64),plateMat); scene.add(topPlate);
+const arrowMat=new THREE.MeshStandardMaterial({color:0x1e5da6,metalness:0.1,roughness:0.5});
+const arrow=new THREE.Group();
+const shaft=new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.06,0.7,16),arrowMat); shaft.position.y=0.65;
+const head=new THREE.Mesh(new THREE.ConeGeometry(0.16,0.3,24),arrowMat); head.rotation.x=Math.PI; head.position.y=0.15;
+arrow.add(shaft,head); scene.add(arrow);
+const rings={}; let grid=null;
+
+class SpringCurve extends THREE.Curve{
+  constructor(){super(); this.R=10; this.Nt=10; this.ys=new Float32Array(2); this.N=1;}
+  getPoint(t,target){
+    target=target||new THREE.Vector3();
+    const f=clamp(t,0,1)*this.N; const i=Math.min(Math.floor(f),this.N-1); const fr=f-i;
+    const y=this.ys[i]*(1-fr)+this.ys[i+1]*fr; const a=2*Math.PI*this.Nt*t;
+    return target.set(this.R*Math.cos(a),y,this.R*Math.sin(a));
+  }
+  getPointAt(u,t){return this.getPoint(u,t);}
+  getTangent(t,target){
+    target=target||new THREE.Vector3(); const e=1e-4;
+    const a=this.getPoint(Math.max(0,t-e)), b=this.getPoint(Math.min(1,t+e));
+    return target.copy(b).sub(a).normalize();
+  }
+  getTangentAt(u,t){return this.getTangent(u,t);}
+}
+const curve=new SpringCurve();
+const smooth=x=>x<=0?0:x>=1?1:x*x*(3-2*x);
+
+function buildSpring(L){
+  const et=ENDS[state.ends], d=state.d, n=state.n, Nt=n+et.extra;
+  const N=Math.min(3000,Math.max(80,Math.ceil(Nt*56)));
+  const H=et.ground?L:L-d, y0=et.ground?0:d/2;
+  const w=new Float32Array(N+1), e=et.dead, ramp=0.3;
+  for(let i=0;i<=N;i++){
+    const th=i/N*Nt;
+    w[i]= e>0 ? smooth((th-(e-ramp))/(2*ramp))*smooth(((Nt-e+ramp)-th)/(2*ramp)) : 1;
+  }
+  const dth=Nt/N; let W=0; for(let i=1;i<=N;i++) W+=(w[i-1]+w[i])/2*dth;
+  const pa=d+(H-d*Nt)/W;
+  const ys=new Float32Array(N+1); ys[0]=y0;
+  for(let i=1;i<=N;i++) ys[i]=ys[i-1]+(d+(pa-d)*(w[i-1]+w[i])/2)*dth;
+  curve.R=state.D/2; curve.Nt=Nt; curve.N=N; curve.ys=ys;
+  const g=new THREE.TubeGeometry(curve,N,d/2,12,false);
+  spring.geometry.dispose(); spring.geometry=g;
+  const wantClip=et.ground?2:0;
+  if(springMat.clippingPlanes.length!==wantClip){ springMat.clippingPlanes = et.ground ? [clipLo,clipHi] : []; springMat.needsUpdate=true; }
+  clipHi.constant=L;
+}
+
+let plateR=15, plateT=2;
+function makeRing(y,color){
+  const pts=[]; const rr=plateR*1.12;
+  for(let i=0;i<=96;i++){const a=i/96*Math.PI*2; pts.push(new THREE.Vector3(rr*Math.cos(a),y,rr*Math.sin(a)));}
+  return new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color,transparent:true,opacity:0.9}));
+}
+function rebuildStatic(){
+  plateR=R.Do/2+Math.max(2,0.18*state.D); plateT=Math.max(1.2,state.d*0.9,state.L0*0.02);
+  basePlate.scale.set(plateR,plateT,plateR); basePlate.position.y=-plateT/2;
+  topPlate.scale.set(plateR*0.96,plateT,plateR*0.96);
+  Object.values(rings).forEach(o=>{scene.remove(o);o.geometry.dispose();o.material.dispose();});
+  const defs={L0:[state.L0,"--ring0"],L1:[state.L1,"--ring1"],L2:[state.L2,"--ring2"],Lc:[R.Lc,"--ringc"]};
+  Object.entries(defs).forEach(([k,[y,c]])=>{rings[k]=makeRing(y,new THREE.Color(css(c))); scene.add(rings[k]);});
+  if(grid){scene.remove(grid); grid.geometry.dispose();}
+  const gs=Math.max(plateR*5,state.L0*1.6);
+  grid=new THREE.GridHelper(gs,16,new THREE.Color(css("--grid")),new THREE.Color(css("--grid")));
+  grid.position.y=-plateT-0.01; scene.add(grid);
+  scene.background=new THREE.Color(css("--scene"));
+  plateMat.color.set(css("--plate")); arrowMat.color.set(css("--accent"));
+  orbit.target.set(0,state.L0/2,0);
+  orbit.fit=Math.max(state.L0+2*plateT+state.L0*0.5,plateR*2.4);
+  if(!orbit.userZoomed) orbit.r=orbit.fit/(2*Math.tan(camera.fov*Math.PI/360))*1.15;
+  updateCamera(); lastBuiltL=-1;
+}
+
+/* Kamera-forgatás */
+const orbit={theta:0.75,phi:1.25,r:200,target:new THREE.Vector3(),fit:100,userZoomed:false};
+function updateCamera(){
+  const {theta,phi,r,target}=orbit;
+  camera.position.set(target.x+r*Math.sin(phi)*Math.sin(theta),target.y+r*Math.cos(phi),target.z+r*Math.sin(phi)*Math.cos(theta));
+  camera.lookAt(target); camera.near=r/100; camera.far=r*20; camera.updateProjectionMatrix();
+}
+let drag=null;
+renderer.domElement.addEventListener("pointerdown",e=>{drag={x:e.clientX,y:e.clientY};renderer.domElement.setPointerCapture(e.pointerId);renderer.domElement.style.cursor="grabbing";});
+renderer.domElement.addEventListener("pointermove",e=>{ if(!drag) return;
+  orbit.theta-=(e.clientX-drag.x)*0.006; orbit.phi=clamp(orbit.phi-(e.clientY-drag.y)*0.006,0.08,3.05);
+  drag={x:e.clientX,y:e.clientY}; updateCamera();});
+const endDrag=()=>{drag=null;renderer.domElement.style.cursor="grab";};
+renderer.domElement.addEventListener("pointerup",endDrag); renderer.domElement.addEventListener("pointercancel",endDrag);
+renderer.domElement.addEventListener("wheel",e=>{e.preventDefault(); orbit.r*=e.deltaY>0?1.1:1/1.1; orbit.userZoomed=true; updateCamera();},{passive:false});
+stage.addEventListener("keydown",e=>{
+  const k={ArrowLeft:[-0.1,0],ArrowRight:[0.1,0],ArrowUp:[0,-0.08],ArrowDown:[0,0.08]}[e.key];
+  if(k){e.preventDefault(); orbit.theta+=k[0]; orbit.phi=clamp(orbit.phi+k[1],0.08,3.05); updateCamera();}
+  if(e.key==="+"||e.key==="="){orbit.r/=1.1;orbit.userZoomed=true;updateCamera();}
+  if(e.key==="-"){orbit.r*=1.1;orbit.userZoomed=true;updateCamera();}
+});
+$("resetView").addEventListener("click",()=>{orbit.theta=0.75;orbit.phi=1.25;orbit.userZoomed=false;rebuildStatic();});
+
+function resize(){
+  const w=stage.clientWidth,h=stage.clientHeight; renderer.setSize(w,h,false);
+  renderer.domElement.style.width=w+"px"; renderer.domElement.style.height=h+"px";
+  camera.aspect=w/Math.max(h,1); camera.updateProjectionMatrix();
+  drawCharts();
+}
+new ResizeObserver(resize).observe(stage);
+
+/* ---------- Animáció ---------- */
+let mode="cycle", playing=true, phase=0, last=null, lastBuiltL=-1, curL=50, freeNote="";
+const sim={x:0,v:0};
+const visHz=$("visHz"), slowSel=$("slow"), zeta=$("zeta"), manL=$("manL");
+function setMode(m){
+  mode=m;
+  document.querySelectorAll(".seg button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.mode===m)));
+  $("tSpeed").hidden=m!=="cycle"; $("tSlow").hidden=m!=="free"; $("tZeta").hidden=m!=="free";
+  $("restart").hidden=m!=="free"; $("tManual").hidden=m!=="manual"; $("play").hidden=m==="manual";
+  if(m==="free") startFree();
+  if(m==="manual"){ manL.value=(curL-R.Lc)/(state.L0-R.Lc); }
+}
+document.querySelectorAll(".seg button").forEach(b=>b.addEventListener("click",()=>setMode(b.dataset.mode)));
+function startFree(){ sim.x=state.L2-state.L1; sim.v=0; freeNote=""; playing=true; $("play").textContent="Szünet"; }
+$("restart").addEventListener("click",startFree);
+$("play").addEventListener("click",()=>{playing=!playing; $("play").textContent=playing?"Szünet":"Lejátszás";});
+const outs=()=>{
+  $("visHzO").textContent=fmt(parseFloat(visHz.value),2)+" ciklus/s";
+  $("zetaO").textContent=fmt(parseFloat(zeta.value),3);
+  $("manLO").textContent=fmt(curL,1)+" mm";
+};
+[visHz,zeta,manL].forEach(i=>i.addEventListener("input",outs));
+if(window.matchMedia("(prefers-reduced-motion: reduce)").matches){ visHz.value=0.25; }
+
+const cSteel=new THREE.Color(), cWarn=new THREE.Color(), cBad=new THREE.Color(), cTmp=new THREE.Color();
+function refreshColors(){ cSteel.set(css("--steel")); cWarn.set(css("--warn")); cBad.set(css("--bad")); }
+
+function step(ts){
+  const dt = last===null?0:Math.min(0.05,(ts-last)/1000); last=ts;
+  if(R && !R.errors.length){
+    const L0=state.L0, L1=state.L1, L2=state.L2, Lc=R.Lc;
+    if(mode==="cycle"){
+      if(playing) phase+=dt*parseFloat(visHz.value)*2*Math.PI;
+      curL=(L1+L2)/2+(L1-L2)/2*Math.cos(phase);
+    } else if(mode==="free"){
+      if(playing){
+        const w=2*Math.PI*R.fsys, z=parseFloat(zeta.value);
+        const T=dt/parseFloat(slowSel.value);
+        const nSub=Math.max(1,Math.ceil(T*w/0.04)); const h=T/nSub;
+        for(let i=0;i<nSub;i++){
+          sim.v+=(-w*w*sim.x-2*z*w*sim.v)*h; sim.x+=sim.v*h;
+          if(L1+sim.x<Lc){sim.x=Lc-L1; sim.v=0; freeNote="zárt hosszra ütközött";}
+          if(L1+sim.x>L0){sim.x=L0-L1; sim.v=Math.min(0,sim.v); freeNote="a rugó elvált a laptól";}
+        }
+      }
+      curL=L1+sim.x;
+    } else {
+      curL=Lc+parseFloat(manL.value)*(L0-Lc);
+    }
+    curL=clamp(curL,Lc,L0);
+    if(Math.abs(curL-lastBuiltL)>1e-3){ buildSpring(curL); lastBuiltL=curL; }
+    topPlate.position.y=curL+plateT/2;
+    const F=R.k*(L0-curL), tau=R.tauOf(F), u=tau/R.Ssy;
+    const fr=clamp(F/Math.max(R.Fc,1e-9),0,1);
+    const aLen=Math.max(plateR*0.15,fr*plateR*1.6);
+    arrow.scale.set(plateR*0.5,aLen,plateR*0.5);
+    arrow.position.y=curL+plateT+plateR*0.04;
+    if(u<0.6) cTmp.copy(cSteel); else if(u<0.9) cTmp.copy(cSteel).lerp(cWarn,(u-0.6)/0.3); else cTmp.copy(cWarn).lerp(cBad,clamp((u-0.9)/0.1,0,1));
+    springMat.color.copy(cTmp);
+    $("roF").innerHTML=`${fmt(F,1)} <small>N</small>`;
+    $("roL").textContent=fmt(curL,2)+" mm"; $("roS").textContent=fmt(L0-curL,2)+" mm";
+    $("roT").textContent=fmt(tau,0)+" MPa"; $("roU").textContent=fmt(u*100,0)+" %";
+    const bar=$("roBar"); bar.style.width=clamp(u*100,0,100)+"%";
+    bar.style.background = u<0.9?"var(--ok)":(u<1?"var(--warn)":"var(--bad)");
+    if(mode==="cycle"){ $("roXk").textContent="Valós ciklus"; $("roX").textContent=state.fop>0?fmt(state.fop,1)+" Hz":"statikus"; }
+    else if(mode==="free"){ $("roXk").textContent="Rendszer f₀"; $("roX").textContent=fmt(R.fsys,2)+" Hz"+(freeNote?", "+freeNote:""); }
+    else { $("roXk").textContent="Mód"; $("roX").textContent="kézi"; }
+    if(mode==="manual") $("manLO").textContent=fmt(curL,1)+" mm";
+    drawFs(L0-curL);
+  }
+  renderer.render(scene,camera);
+  requestAnimationFrame(step);
+}
+
+/* ---------- Diagramok ---------- */
+function prep(cv){
+  const dpr=window.devicePixelRatio||1, w=cv.clientWidth, h=cv.clientHeight;
+  if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);}
+  const ctx=cv.getContext("2d"); ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,w,h); return {ctx,w,h};
+}
+function ticks(max,count){
+  if(!(max>0)) return [0];
+  const raw=max/count, p=Math.pow(10,Math.floor(Math.log10(raw))), f=raw/p;
+  const stp=(f<1.5?1:f<3?2:f<7?5:10)*p; const a=[]; for(let v=0;v<=max*1.0001;v+=stp) a.push(v); return a;
+}
+function axes(ctx,w,h,m,xmax,ymax,xl,yl){
+  const X=v=>m.l+v/xmax*(w-m.l-m.r), Y=v=>h-m.b-v/ymax*(h-m.t-m.b);
+  ctx.font="12px Barlow, sans-serif"; ctx.lineWidth=1;
+  ctx.strokeStyle=css("--line"); ctx.fillStyle=css("--muted");
+  ctx.textAlign="center"; ctx.textBaseline="top";
+  ticks(xmax,5).forEach(v=>{ctx.beginPath();ctx.moveTo(X(v),Y(0));ctx.lineTo(X(v),Y(ymax));ctx.stroke();ctx.fillText(fmt(v,v<10&&v%1?1:0),X(v),h-m.b+4);});
+  ctx.textAlign="right"; ctx.textBaseline="middle";
+  ticks(ymax,4).forEach(v=>{ctx.beginPath();ctx.moveTo(X(0),Y(v));ctx.lineTo(X(xmax),Y(v));ctx.stroke();ctx.fillText(fmt(v,v<10&&v%1?1:0),m.l-5,Y(v));});
+  ctx.strokeStyle=css("--ink"); ctx.beginPath(); ctx.moveTo(X(0),Y(ymax)); ctx.lineTo(X(0),Y(0)); ctx.lineTo(X(xmax),Y(0)); ctx.stroke();
+  ctx.fillStyle=css("--muted"); ctx.textAlign="right"; ctx.textBaseline="bottom"; ctx.fillText(xl,X(xmax),h-m.b-3);
+  ctx.textAlign="left"; ctx.textBaseline="top"; ctx.fillText(yl,m.l+5,m.t);
+  return {X,Y};
+}
+function dot(ctx,x,y,r,fill){ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle=fill;ctx.fill();}
+function drawFs(sNow){
+  const cv=$("cvFs"); const {ctx,w,h}=prep(cv); if(!R||R.errors.length) return;
+  const m={l:46,r:12,t:10,b:24};
+  const xmax=Math.max(R.sc,R.s2)*1.06, ymax=R.Fc*1.1;
+  const {X,Y}=axes(ctx,w,h,m,xmax,ymax,"s [mm]","F [N]");
+  ctx.fillStyle=css("--accent-soft"); ctx.fillRect(X(R.s1),Y(ymax),X(R.s2)-X(R.s1),Y(0)-Y(ymax));
+  if(R.sK!==Infinity && R.sK<xmax){
+    ctx.setLineDash([5,4]); ctx.strokeStyle=css("--bad"); ctx.beginPath(); ctx.moveTo(X(R.sK),Y(0)); ctx.lineTo(X(R.sK),Y(ymax)); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle=css("--bad"); ctx.textAlign="right"; ctx.textBaseline="top"; ctx.fillText("sK kihajlás",X(R.sK)-4,Y(ymax)+16);
+  }
+  ctx.strokeStyle=css("--ink"); ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(X(0),Y(0)); ctx.lineTo(X(R.sc),Y(R.Fc)); ctx.stroke(); ctx.lineWidth=1;
+  ctx.textAlign="left"; ctx.textBaseline="bottom";
+  [[R.s1,R.F1,"F₁","--ring1"],[R.s2,R.F2,"F₂","--ring2"],[R.sc,R.Fc,"Fc","--ringc"]].forEach(([s,F,l,c])=>{
+    dot(ctx,X(s),Y(F),4,css(c)); ctx.fillStyle=css("--ink");
+    const nearEdge=X(s)>w-95; ctx.textAlign=nearEdge?"right":"left";
+    ctx.fillText(`${l} ${fmt(F,1)} N`,nearEdge?X(s)-7:X(s)+6,nearEdge?Y(F)+16:Y(F)-2);
+  });
+  if(sNow!==undefined){ dot(ctx,X(sNow),Y(R.k*sNow),6,css("--accent")); dot(ctx,X(sNow),Y(R.k*sNow),2.5,css("--panel")); }
+}
+function drawGoodman(){
+  const cv=$("cvGd"); const {ctx,w,h}=prep(cv); if(!R||R.errors.length) return;
+  const m={l:46,r:12,t:10,b:24};
+  const Sse=Number.isFinite(R.Sse)?R.Sse:R.Ssa;
+  const xmax=R.Ssu*1.05, ymax=Math.max(Sse,R.tauA,R.Ssy*0.6)*1.2;
+  const {X,Y}=axes(ctx,w,h,m,xmax,ymax,"τₘ [MPa]","τₐ [MPa]");
+  ctx.save(); ctx.beginPath(); ctx.rect(m.l,m.t,w-m.l-m.r,h-m.t-m.b); ctx.clip();
+  // Goodman
+  ctx.fillStyle=css("--accent-soft"); ctx.beginPath(); ctx.moveTo(X(0),Y(0)); ctx.lineTo(X(0),Y(Sse)); ctx.lineTo(X(R.Ssu),Y(0)); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle=css("--accent"); ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(X(0),Y(Sse)); ctx.lineTo(X(R.Ssu),Y(0)); ctx.stroke();
+  // folyás
+  ctx.strokeStyle=css("--warn"); ctx.lineWidth=1.5; ctx.setLineDash([6,4]); ctx.beginPath(); ctx.moveTo(X(0),Y(R.Ssy)); ctx.lineTo(X(R.Ssy),Y(0)); ctx.stroke();
+  // terhelési egyenes
+  ctx.strokeStyle=css("--muted"); ctx.lineWidth=1; ctx.setLineDash([2,3]);
+  if(R.tauM>0){ const sl=R.tauA/R.tauM; ctx.beginPath(); ctx.moveTo(X(0),Y(0)); ctx.lineTo(X(xmax),Y(sl*xmax)); ctx.stroke(); }
+  ctx.setLineDash([]); ctx.restore();
+  dot(ctx,X(R.tauM),Y(R.tauA),6,R.nf>=state.nfReq?css("--ok"):(R.nf>=1?css("--warn"):css("--bad")));
+  ctx.fillStyle=css("--ink"); ctx.textAlign="left"; ctx.textBaseline="bottom"; ctx.font="12px Barlow, sans-serif";
+  ctx.fillText(`nf = ${fmt(R.nf,2)}`,X(R.tauM)+8,Y(R.tauA)-3);
+  ctx.fillStyle=css("--accent"); ctx.textBaseline="top"; ctx.fillText(`Goodman, Sse = ${fmt(Sse,0)} MPa`,X(0)+6,Y(Sse)+4);
+  ctx.fillStyle=css("--warn"); ctx.textAlign="right"; ctx.fillText("τmeg határ",X(Math.min(R.Ssy,xmax))-4,Y(0)-18);
+}
+function drawCharts(){ drawFs(R?R.s1:undefined); drawGoodman(); }
+
+/* ---------- Újraszámolás ---------- */
+function recompute(){
+  R=compute(state);
+  if(state.sutAuto){ state.Sut=Math.round(R.Sut); inputs.Sut.num.value=state.Sut; }
+  renderResults();
+  if(!R.errors.length){ rebuildStatic(); }
+  if(mode==="free") startFree();
+  if(mode==="manual") manL.value=clamp((curL-R.Lc)/(state.L0-R.Lc),0,1);
+  drawGoodman(); outs();
+}
+
+/* ---------- Fájlműveletek ---------- */
+function download(name,text,type){
+  const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([text],{type}));
+  a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500);
+}
+$("saveJson").addEventListener("click",()=>download("rugo-parameterek.json",JSON.stringify(state,null,2),"application/json"));
+$("loadJson").addEventListener("click",()=>$("fileIn").click());
+$("fileIn").addEventListener("change",e=>{
+  const f=e.target.files[0]; if(!f) return;
+  f.text().then(t=>{ try{ const o=JSON.parse(t); Object.keys(state).forEach(k=>{ if(k in o) state[k]=o[k]; });
+    if(!MATERIALS[state.mat]) state.mat="musicwire"; if(!ENDS[state.ends]) state.ends="sg";
+    syncInputs(); recompute(); }catch(err){ alert("A fájl nem érvényes JSON paraméterfájl."); } });
+  e.target.value="";
+});
+$("saveCsv").addEventListener("click",()=>{
+  const plain=t=>t.replace(/_/g,"");
+  const lines=["Csoport;Mennyiség;Érték;Mértékegység"];
+  lines.push(`Bemenet;Anyag;${MATERIALS[state.mat].name};`,`Bemenet;Végkiképzés;${ENDS[state.ends].name};`);
+  [["d","mm"],["D","mm"],["n",""],["L0","mm"],["L1","mm"],["L2","mm"],["fop","Hz"],["mass","kg"],["G","MPa"],["E","MPa"],["rho","kg/m3"]]
+    .forEach(([k,u])=>lines.push(`Bemenet;${k};${fmt(state[k],4)};${u}`));
+  TABLES.forEach(tb=>tb.rows.forEach(([l,f,u,dec])=>lines.push(`${tb.t};${plain(l)};${fmt(f(R),dec)};${u}`)));
+  checksFor(R,state).forEach(c=>lines.push(`Ellenőrzés;${plain(c.title).replace(/;/g,",")};${{ok:"megfelel",warn:"figyelmeztetés",bad:"nem felel meg",na:"nem vizsgált"}[c.st]};`));
+  download("rugo-eredmenyek.csv","\ufeff"+lines.join("\r\n"),"text/csv");
+});
+
+/* ---------- Indítás ---------- */
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change",()=>{refreshColors(); if(R&&!R.errors.length) rebuildStatic(); drawCharts();});
+refreshColors(); syncInputs(); recompute(); resize(); outs();
+requestAnimationFrame(step);
+})();
+</script>
+</body>
+</html>
